@@ -18,6 +18,12 @@ The `release` workflow then:
 - moves the major tag (`v0`), unless a newer version exists, so `uses: neknaut/ac-drift@v0` picks up the release,
 - publishes to PyPI, once that is set up (below).
 
+Without a terminal, step 3 can be done on github.com instead: *Releases* → *Draft a new
+release*, type the new tag `vX.Y.Z` with target `main`, paste the changelog section and
+publish. That creates the tag and runs the same workflow, which then only attaches the files
+to the existing release. If a release run stopped part way, run the `release` workflow from
+the *Actions* tab (*Run workflow*) with the tag, such as `v0.4.2`.
+
 ## One-time setup
 
 **PyPI.** Create the `ac-drift` project on PyPI as a

@@ -1,9 +1,19 @@
 name: release
 
 # Push a tag like v0.2.0 to publish. See RELEASING.md.
+# A release made on github.com also creates its tag and runs this. To finish one that
+# stopped part way, run it from the Actions tab with the tag.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, such as v0.4.2
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -13,13 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: Tag matches the package version
         run: |
           version=$(python -c "import ac_drift; print(ac_drift.__version__)")
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "::error::tag $GITHUB_REF_NAME but ac_drift.__version__ is $version"; exit 1; }
+          test "v$version" = "$TAG" || { echo "::error::tag $TAG but ac_drift.__version__ is $version"; exit 1; }
       - run: python -m unittest discover -s tests -t .
       - run: python -m pip install build && python -m build
       - uses: actions/upload-artifact@v7
@@ -34,6 +46,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -42,18 +56,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/release_notes.py "$GITHUB_REF_NAME" > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md
+          python scripts/release_notes.py "$TAG" > notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Made on github.com: keep its text, add the files.
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md
+          fi
       - name: Move the major tag for Action users (uses neknaut/ac-drift@v0)
         run: |
-          major="${GITHUB_REF_NAME%%.*}"
+          major="${TAG%%.*}"
           git fetch -q --tags origin
           newest=$(git tag -l "$major.*" --sort=-v:refname | head -n 1)
-          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
+          if [ "$newest" != "$TAG" ]; then
             echo "$newest is newer, leaving $major alone"
             exit 0
           fi
-          git tag -f "$major"
+          git tag -f "$major" "refs/tags/$TAG^{commit}"
           git push -f origin "refs/tags/$major"
 
   pypi:
